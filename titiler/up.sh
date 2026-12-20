@@ -19,10 +19,22 @@ kubectl apply -f backend-service.yaml -n $NS
 
 # 2. The shared cache, ready before any traffic reaches it
 kubectl apply -f cache.yaml -n $NS
-if [ "$CONF_CHANGED" = yes ]; then
-  kubectl rollout restart deployment/tile-cache -n $NS
-fi
 kubectl rollout status deployment/tile-cache -n $NS --timeout=10m
+
+# A running cache picks up a changed nginx.conf by reloading in place (no
+# downtime, cache kept). Wait for the ConfigMap to reach the pod, test the
+# config, then reload; a config that fails the test is never loaded.
+if [ "$CONF_CHANGED" = yes ]; then
+  WANT=$(sha256sum nginx.conf | cut -d' ' -f1)
+  for i in $(seq 60); do
+    HAVE=$(kubectl exec -n $NS deploy/tile-cache -c nginx -- sha256sum /etc/nginx/tiles/nginx.conf | cut -d' ' -f1)
+    [ "$HAVE" = "$WANT" ] && break
+    sleep 5
+  done
+  [ "$HAVE" = "$WANT" ] || { echo "nginx.conf did not reach the cache pod" >&2; exit 1; }
+  kubectl exec -n $NS deploy/tile-cache -c nginx -- nginx -t -c /etc/nginx/tiles/nginx.conf
+  kubectl exec -n $NS deploy/tile-cache -c nginx -- nginx -s reload -c /etc/nginx/tiles/nginx.conf
+fi
 
 # 3. Point the titiler Service (and so the Ingress) at the cache
 kubectl apply -f service.yaml -n $NS

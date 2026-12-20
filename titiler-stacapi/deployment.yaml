@@ -1,0 +1,113 @@
+# titiler-stacapi: mosaic tiles from a STAC API search (Earth Search).
+# Requests reach it through the shared tile cache in ../titiler (cache.yaml),
+# which routes the host titiler-stac.nrp-nautilus.io here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: titiler-stacapi
+  labels:
+    k8s-app: titiler-stacapi
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      k8s-app: titiler-stacapi
+  template:
+    metadata:
+      labels:
+        k8s-app: titiler-stacapi
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      affinity:
+        nodeAffinity:
+          # Sentinel-2 COGs are in AWS us-west-2; prefer nodes in the west
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: topology.kubernetes.io/region
+                operator: In
+                values: ["us-west"]
+      containers:
+      - name: titiler-stacapi
+        image: ghcr.io/developmentseed/titiler-stacapi:2.3.1
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 2
+            memory: 4Gi
+          limits:
+            cpu: 8
+            memory: 16Gi
+        env:
+        - name: TITILER_STACAPI_STAC_API_URL
+          value: "https://earth-search.aws.element84.com/v1"
+        # The image runs as non-root, so listen on an unprivileged port
+        - name: PORT
+          value: "8000"
+        - name: WEB_CONCURRENCY
+          value: "4"
+        - name: TITILER_STACAPI_API_CACHECONTROL
+          value: "public, max-age=86400"
+        # GDAL settings for remote COGs, as in ../titiler/deployment.yaml
+        - name: CPL_TMPDIR
+          value: "/tmp"
+        - name: GDAL_CACHEMAX
+          value: "5%"
+        - name: VSI_CACHE
+          value: "TRUE"
+        - name: VSI_CACHE_SIZE
+          value: "50000000"
+        - name: CPL_VSIL_CURL_CACHE_SIZE
+          value: "268435456"
+        - name: GDAL_INGESTED_BYTES_AT_OPEN
+          value: "32768"
+        - name: GDAL_DISABLE_READDIR_ON_OPEN
+          value: "EMPTY_DIR"
+        - name: CPL_VSIL_CURL_ALLOWED_EXTENSIONS
+          value: ".tif,.TIF,.tiff,.TIFF"
+        - name: GDAL_HTTP_MERGE_CONSECUTIVE_RANGES
+          value: "YES"
+        - name: GDAL_HTTP_VERSION
+          value: "2"
+        - name: GDAL_HTTP_MULTIPLEX
+          value: "YES"
+        - name: GDAL_HTTP_MAX_RETRY
+          value: "3"
+        - name: GDAL_HTTP_RETRY_DELAY
+          value: "1"
+        - name: AWS_NO_SIGN_REQUEST
+          value: "YES"
+        - name: PYTHONWARNINGS
+          value: "ignore"
+        livenessProbe:
+          httpGet: {path: /healthz, port: 8000}
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8000}
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: titiler-stacapi
+  labels:
+    k8s-app: titiler-stacapi
+spec:
+  ports:
+  - port: 8000
+    protocol: TCP
+    targetPort: 8000
+  selector:
+    k8s-app: titiler-stacapi
+  type: ClusterIP
