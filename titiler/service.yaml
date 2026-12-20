@@ -1,17 +1,15 @@
+# titiler: what the Ingress reaches; it is the shared tile cache (nginx).
 apiVersion: v1
 kind: Service
 metadata:
   name: titiler
   labels:
     k8s-app: titiler
-
-# port 8000 is matched by the Ingress; targetPort 80 is the nginx cache sidecar,
-# which forwards to TiTiler on 127.0.0.1:8000 inside the pod.
 spec:
   ports:
   - port: 8000
     protocol: TCP
     targetPort: 80
   selector:
-    k8s-app: titiler
+    k8s-app: tile-cache
   type: ClusterIP
