@@ -51,6 +51,12 @@ spec:
           value: "8000"
         - name: WEB_CONCURRENCY
           value: "4"
+        # Fetch a tile's whole search in one page. With a filter, searches are
+        # GETs, and Earth Search's next-page URL for a wide low-zoom tile is
+        # too long (414 from CloudFront). The mosaic still uses at most
+        # max_items (100) scenes.
+        - name: TITILER_STACAPI_ITEMS_PER_PAGE
+          value: "100"
         - name: TITILER_STACAPI_API_CACHECONTROL
           value: "public, max-age=86400"
         # GDAL settings for remote COGs, as in ../titiler/deployment.yaml
