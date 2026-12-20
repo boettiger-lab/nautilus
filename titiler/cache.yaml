@@ -1,0 +1,86 @@
+# Shared tile cache: one nginx pod with its cache on a block volume in US West.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tile-cache
+spec:
+  storageClassName: rook-ceph-block   # US West
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tile-cache
+  labels:
+    k8s-app: tile-cache
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate      # the volume attaches to one pod at a time
+  selector:
+    matchLabels:
+      k8s-app: tile-cache
+  template:
+    metadata:
+      labels:
+        k8s-app: tile-cache
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: topology.kubernetes.io/region
+                operator: In
+                values: ["us-west"]
+      initContainers:
+      # nginx workers run as uid 101 and write the cache
+      - name: cache-owner
+        image: busybox:1.36
+        command: ["chown", "101:101", "/cache"]
+        resources:
+          requests: {cpu: 100m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 32Mi}
+        volumeMounts:
+        - name: tile-cache
+          mountPath: /cache
+      containers:
+      - name: nginx
+        image: nginx:alpine
+        command: ["nginx", "-c", "/etc/nginx/tiles/nginx.conf", "-g", "daemon off;"]
+        ports:
+        - name: http
+          containerPort: 80
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 1
+            memory: 1Gi
+          limits:
+            cpu: 4
+            memory: 2Gi
+        readinessProbe:
+          httpGet: {path: /nginx-health, port: 80}
+          periodSeconds: 5
+        livenessProbe:
+          httpGet: {path: /nginx-health, port: 80}
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          failureThreshold: 6
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/tiles
+        - name: tile-cache
+          mountPath: /cache
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: titiler-nginx-config
+      - name: tile-cache
+        persistentVolumeClaim:
+          claimName: tile-cache

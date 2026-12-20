@@ -1,0 +1,15 @@
+# titiler-backend: the TiTiler replicas, which the cache forwards misses to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: titiler-backend
+  labels:
+    k8s-app: titiler
+spec:
+  ports:
+  - port: 8000
+    protocol: TCP
+    targetPort: 8000
+  selector:
+    k8s-app: titiler
+  type: ClusterIP
