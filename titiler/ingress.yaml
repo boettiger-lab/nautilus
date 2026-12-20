@@ -4,6 +4,11 @@ metadata:
   annotations:
     # Timeout settings
     haproxy-ingress.github.io/timeout-server: "300s"
+
+    # Send each tile URL (path and query) to the same replica, so that the
+    # replica's nginx cache holds it after the first request. With round-robin,
+    # a tile missed once on each of the three replicas before it was cached.
+    haproxy-ingress.github.io/balance-algorithm: "uri whole"
     
     # Enable CORS for tile requests
     haproxy-ingress.github.io/cors-enable: "true"
