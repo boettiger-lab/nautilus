@@ -58,5 +58,9 @@ the tile rather than stopping at the first.
 - **Band indices, not asset names, in expressions.** `nir` or `nir_b1` gives
   "Invalid band/asset name"; bands are numbered `b1`, `b2`, … in the order the
   `assets` are listed.
+- **Low zoom is slow.** A tile at zoom 9 or below searches many scenes and
+  reads every one (8–12 s uncached at z7–z9). Before the page size was raised
+  to 100, those searches spanned several pages and failed with a 414 from
+  Earth Search. A mosaic minzoom of 9 or 10 keeps tiles fast.
 - Thin cloud and haze at cloud edges that the scene classification labels
   otherwise (for example class 7, unclassified) are not masked.
