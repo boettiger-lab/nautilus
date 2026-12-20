@@ -16,16 +16,29 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/arch: amd64
+      affinity:
+        nodeAffinity:
+          # Most tiles read COGs in AWS us-west-2 (sentinel-cogs) and NRP's
+          # s3-west; every tile takes several range reads, so prefer the west.
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: topology.kubernetes.io/region
+                operator: In
+                values: ["us-west"]
       containers:
       - name: titiler
-        image: ghcr.io/developmentseed/titiler:0.24.2
+        image: ghcr.io/developmentseed/titiler:1.2.0
         imagePullPolicy: Always
         command: ["uvicorn"]
         args: [
           "titiler.application.main:app",
           "--host", "0.0.0.0",
           "--port", "8000",
-          "--workers", "4"
+          "--workers", "4",
+          "--proxy-headers",
+          "--forwarded-allow-ips", "*"
         ]
         ports:
         - name: http
@@ -42,23 +55,46 @@ spec:
         - name: CPL_TMPDIR
           value: "/tmp"
         - name: GDAL_CACHEMAX
-          value: "2000" # 2000 mb
+          value: "5%"
         - name: VSI_CACHE
           value: "TRUE"
         - name: VSI_CACHE_SIZE
-          value: "50000000" # 50 MB (per file-handle)
+          value: "50000000" # 50 MB (per file handle)
+        # Cache of HTTP range reads shared by all files in a worker (default 16 MB)
+        - name: CPL_VSIL_CURL_CACHE_SIZE
+          value: "268435456" # 256 MB
+        # Read a COG's header and tile index in one request
+        - name: GDAL_INGESTED_BYTES_AT_OPEN
+          value: "32768"
         - name: GDAL_DISABLE_READDIR_ON_OPEN
           value: "EMPTY_DIR"
+        # Do not probe for sidecar files; every layer reads GeoTIFF COGs. This
+        # blocks Earth Search .jp2 assets (red-jp2 etc.); add .jp2 if one is needed.
+        - name: CPL_VSIL_CURL_ALLOWED_EXTENSIONS
+          value: ".tif,.TIF,.tiff,.TIFF"
         - name: GDAL_HTTP_MERGE_CONSECUTIVE_RANGES
           value: "YES"
-        - name: PYTHONWARNINGS
-          value: "ignore"
-        - name: WEB_CONCURRENCY
-          value: "4"
+        # Share one HTTP/2 connection for range reads to the same host
+        - name: GDAL_HTTP_VERSION
+          value: "2"
+        - name: GDAL_HTTP_MULTIPLEX
+          value: "YES"
         - name: GDAL_HTTP_MAX_RETRY
           value: "3"
         - name: GDAL_HTTP_RETRY_DELAY
           value: "1"
+        # Public buckets (Earth Search s3:// hrefs). The pod has no AWS
+        # credentials, so no private s3:// read could work here anyway.
+        - name: AWS_NO_SIGN_REQUEST
+          value: "YES"
+        # Browsers keep tiles for a day (nginx keeps them for 7 days; tiles of
+        # s3-west.nrp-nautilus.io COGs get one hour from nginx, see nginx.conf)
+        - name: TITILER_API_CACHECONTROL
+          value: "public, max-age=86400"
+        - name: PYTHONWARNINGS
+          value: "ignore"
+        - name: WEB_CONCURRENCY
+          value: "4"
         livenessProbe:
           httpGet:
             path: /healthz
@@ -75,4 +111,32 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
-
+      # Tile cache: serves port 80 and forwards misses to TiTiler. See nginx.conf.
+      - name: nginx
+        image: nginx:alpine
+        ports:
+        - name: http-nginx
+          containerPort: 80
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 500m
+            memory: 256Mi
+            ephemeral-storage: 20Gi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+            ephemeral-storage: 20Gi
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+        - name: tile-cache
+          mountPath: /cache
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: titiler-nginx-config
+      - name: tile-cache
+        emptyDir:
+          sizeLimit: 18Gi

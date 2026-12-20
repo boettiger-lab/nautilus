@@ -5,13 +5,13 @@ metadata:
   labels:
     k8s-app: titiler
 
-# ports.targetPort is the port exposed by the Docker container
-# ports.port is the port matched to the ingress
+# port 8000 is matched by the Ingress; targetPort 80 is the nginx cache sidecar,
+# which forwards to TiTiler on 127.0.0.1:8000 inside the pod.
 spec:
   ports:
   - port: 8000
     protocol: TCP
-    targetPort: 8000
+    targetPort: 80
   selector:
     k8s-app: titiler
   type: ClusterIP
