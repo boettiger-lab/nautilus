@@ -43,7 +43,16 @@ spec:
           limits:
             cpu: 8
             memory: 16Gi
+        volumeMounts:
+        - name: code
+          mountPath: /opt/stacapi
         env:
+        # Run the app through stacapi_earthsearch.py, which adapts its
+        # searches to Earth Search (filter sent as query, JP2 items skipped)
+        - name: MODULE_NAME
+          value: "stacapi_earthsearch"
+        - name: PYTHONPATH
+          value: "/opt/stacapi"
         - name: TITILER_STACAPI_STAC_API_URL
           value: "https://earth-search.aws.element84.com/v1"
         # The image runs as non-root, so listen on an unprivileged port
@@ -102,6 +111,10 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
+      volumes:
+      - name: code
+        configMap:
+          name: titiler-stacapi-code
 ---
 apiVersion: v1
 kind: Service
