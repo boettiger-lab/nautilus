@@ -54,7 +54,8 @@ the tile rather than stopping at the first.
 
 - **No `sortby`.** Any `sortby` value returns a 500 error (`unhashable type:
   'list'`): the search cache cannot hash the parsed list. Scenes come in
-  Earth Search's default order.
+  Earth Search's default order. Reported upstream as
+  [developmentseed/titiler-stacapi#156](https://github.com/developmentseed/titiler-stacapi/issues/156).
 - **Band indices, not asset names, in expressions.** `nir` or `nir_b1` gives
   "Invalid band/asset name"; bands are numbered `b1`, `b2`, … in the order the
   `assets` are listed.
