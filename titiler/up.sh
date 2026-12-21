@@ -36,11 +36,25 @@ if [ "$CONF_CHANGED" = yes ]; then
   kubectl exec -n $NS deploy/tile-cache -c nginx -- nginx -s reload -c /etc/nginx/tiles/nginx.conf
 fi
 
+# colormaps_bucket.py; restart TiTiler if it changed (the pods read it at start)
+if kubectl create configmap titiler-code --from-file=colormaps_bucket.py -n $NS \
+     --dry-run=client -o yaml | kubectl diff -n $NS -f - >/dev/null; then
+  CODE_CHANGED=no
+else
+  CODE_CHANGED=yes
+  kubectl create configmap titiler-code --from-file=colormaps_bucket.py \
+    -n $NS --dry-run=client -o yaml | kubectl apply -n $NS -f -
+fi
+
 # 3. Point the titiler Service (and so the Ingress) at the cache
 kubectl apply -f service.yaml -n $NS
 kubectl apply -f ingress.yaml -n $NS
 
 # 4. TiTiler replicas
-kubectl apply -f deployment.yaml -n $NS
+if [ "$CODE_CHANGED" = yes ] && kubectl diff -n $NS -f deployment.yaml >/dev/null; then
+  kubectl rollout restart deployment/titiler -n $NS
+else
+  kubectl apply -f deployment.yaml -n $NS
+fi
 kubectl rollout status deployment/titiler -n $NS --timeout=10m
 kubectl get pods -n $NS -l 'k8s-app in (titiler,tile-cache)' -o wide
