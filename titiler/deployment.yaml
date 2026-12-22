@@ -48,9 +48,12 @@ spec:
           containerPort: 8000
           protocol: TCP
         resources:
+          # Requests within NRP's small-pod exemption (at most 1 core and
+          # 2 GiB are never checked); the pods idle most of the time and
+          # burst to their limits when tiles are drawn
           requests:
-            cpu: 6
-            memory: 24Gi
+            cpu: 1
+            memory: 2Gi
           limits:
             cpu: 12
             memory: 40Gi
@@ -64,15 +67,17 @@ spec:
           value: "http://rook-ceph-rgw-nautiluss3.rook/public-titiler/colormaps"
         - name: CPL_TMPDIR
           value: "/tmp"
+        # Fixed cache sizes per worker process, so a pod's memory levels off
+        # within its 2 GiB request (a percentage is of the node's RAM)
         - name: GDAL_CACHEMAX
-          value: "5%"
+          value: "128" # MB
         - name: VSI_CACHE
           value: "TRUE"
         - name: VSI_CACHE_SIZE
           value: "50000000" # 50 MB (per file handle)
         # Cache of HTTP range reads shared by all files in a worker (default 16 MB)
         - name: CPL_VSIL_CURL_CACHE_SIZE
-          value: "268435456" # 256 MB
+          value: "67108864" # 64 MB
         # Read a COG's header and tile index in one request
         - name: GDAL_INGESTED_BYTES_AT_OPEN
           value: "32768"

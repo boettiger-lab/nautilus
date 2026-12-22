@@ -5,4 +5,4 @@ NS=espm-157
 kubectl delete ingress titiler -n $NS
 kubectl delete svc titiler titiler-backend -n $NS
 kubectl delete deployment titiler tile-cache -n $NS
-kubectl delete configmap titiler-nginx-config titiler-code -n $NS
+kubectl delete configmap -l k8s-app=titiler -n $NS

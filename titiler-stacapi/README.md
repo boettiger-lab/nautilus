@@ -6,8 +6,9 @@ window and a filter instead of a scene; the server searches Earth Search for
 the scenes under the tile and mosaics them. Requests go through the shared tile
 cache in `../titiler` (`cache.yaml`), which keeps mosaic tiles for a day.
 
-Deploy with `./up.sh`, then `../titiler/up.sh` (the cache's `nginx.conf`
-routes this host to the `titiler-stacapi` Service).
+Deploy with `kubectl apply -k titiler-stacapi` from the repository root. The
+cache's `nginx.conf` in `../titiler` routes this host to the `titiler-stacapi`
+Service.
 
 ## Tile URLs
 
