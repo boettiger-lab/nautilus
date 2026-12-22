@@ -61,14 +61,28 @@ spec:
         # The image runs as non-root, so listen on an unprivileged port
         - name: PORT
           value: "8000"
+        # 3 workers keep a loaded pod near 1.4 GiB, within its 2 GiB request
         - name: WEB_CONCURRENCY
-          value: "4"
+          value: "3"
         # Fetch a tile's whole search in one page. With a filter, searches are
         # GETs, and Earth Search's next-page URL for a wide low-zoom tile is
         # too long (414 from CloudFront). The mosaic still uses at most
         # max_items (100) scenes.
         - name: TITILER_STACAPI_ITEMS_PER_PAGE
           value: "100"
+        # Keep a worker's memory within the pod's 2 GiB request. rio-tiler's
+        # thread pool defaults to 5 x the node's cores (360 on a 72-core node)
+        # per worker, and the search cache to 512 searches of up to 100 items.
+        - name: RIO_TILER_MAX_THREADS
+          value: "8"
+        - name: TITILER_STACAPI_CACHE_MAXSIZE
+          value: "64"
+        # Fewer malloc arenas, so memory freed by tile threads is reused
+        - name: MALLOC_ARENA_MAX
+          value: "2"
+        # Restart each worker after about 300 requests, returning its memory
+        - name: GUNICORN_CMD_ARGS
+          value: "--max-requests 300 --max-requests-jitter 50"
         - name: TITILER_STACAPI_API_CACHECONTROL
           value: "public, max-age=86400"
         # GDAL settings for remote COGs, as in ../titiler/deployment.yaml
