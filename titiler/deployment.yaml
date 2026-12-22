@@ -32,8 +32,11 @@ spec:
         image: ghcr.io/developmentseed/titiler:1.2.0
         imagePullPolicy: Always
         command: ["uvicorn"]
+        # colormaps_bucket.py (ConfigMap titiler-code) is the image's app, with
+        # named colormaps also read from TITILER_COLORMAP_URL
         args: [
-          "titiler.application.main:app",
+          "colormaps_bucket:app",
+          "--app-dir", "/opt/titiler",
           "--host", "0.0.0.0",
           "--port", "8000",
           "--workers", "4",
@@ -51,7 +54,14 @@ spec:
           limits:
             cpu: 12
             memory: 40Gi
+        volumeMounts:
+        - name: code
+          mountPath: /opt/titiler
         env:
+        # Named colormaps that rio-tiler does not have are read from here as
+        # <name>.json (internal endpoint of s3-west; the bucket is public)
+        - name: TITILER_COLORMAP_URL
+          value: "http://rook-ceph-rgw-nautiluss3.rook/public-titiler/colormaps"
         - name: CPL_TMPDIR
           value: "/tmp"
         - name: GDAL_CACHEMAX
@@ -111,3 +121,7 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
+      volumes:
+      - name: code
+        configMap:
+          name: titiler-code
