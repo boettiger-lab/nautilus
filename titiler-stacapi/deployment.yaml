@@ -37,9 +37,12 @@ spec:
           containerPort: 8000
           protocol: TCP
         resources:
+          # Requests within NRP's small-pod exemption (at most 1 core and
+          # 2 GiB are never checked); the pods idle most of the time and
+          # burst to their limits when tiles are drawn
           requests:
-            cpu: 2
-            memory: 4Gi
+            cpu: 1
+            memory: 2Gi
           limits:
             cpu: 8
             memory: 16Gi
