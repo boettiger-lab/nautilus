@@ -74,14 +74,16 @@ spec:
         # GDAL settings for remote COGs, as in ../titiler/deployment.yaml
         - name: CPL_TMPDIR
           value: "/tmp"
+        # Fixed cache sizes per worker process, so a pod's memory levels off
+        # within its 2 GiB request (a percentage is of the node's RAM)
         - name: GDAL_CACHEMAX
-          value: "5%"
+          value: "128" # MB
         - name: VSI_CACHE
           value: "TRUE"
         - name: VSI_CACHE_SIZE
           value: "50000000"
         - name: CPL_VSIL_CURL_CACHE_SIZE
-          value: "268435456"
+          value: "67108864" # 64 MB
         - name: GDAL_INGESTED_BYTES_AT_OPEN
           value: "32768"
         - name: GDAL_DISABLE_READDIR_ON_OPEN

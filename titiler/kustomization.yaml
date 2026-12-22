@@ -1,0 +1,32 @@
+# TiTiler and its shared tile cache, in namespace espm-157.
+#   kubectl apply -k titiler
+# ConfigMap titiler-code is built from colormaps_bucket.py with a hash in its
+# name, so a changed module rolls the TiTiler pods. titiler-nginx-config keeps
+# a fixed name: the cache pod is not restarted, so after changing nginx.conf,
+# wait for the file to reach the pod, then test and reload in place:
+#   kubectl exec -n espm-157 deploy/tile-cache -c nginx -- nginx -t -c /etc/nginx/tiles/nginx.conf
+#   kubectl exec -n espm-157 deploy/tile-cache -c nginx -- nginx -s reload -c /etc/nginx/tiles/nginx.conf
+# On a first deploy, apply cache.yaml and wait for tile-cache before the rest:
+# the titiler Service sends traffic to the cache.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: espm-157
+resources:
+- backend-service.yaml
+- cache.yaml
+- service.yaml
+- ingress.yaml
+- deployment.yaml
+# Label the generated ConfigMaps so down.sh can find them by label
+generatorOptions:
+  labels:
+    k8s-app: titiler
+configMapGenerator:
+- name: titiler-code
+  files:
+  - colormaps_bucket.py
+- name: titiler-nginx-config
+  files:
+  - nginx.conf
+  options:
+    disableNameSuffixHash: true
